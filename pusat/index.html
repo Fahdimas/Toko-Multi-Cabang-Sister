@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Toko Multi-Cabang Terdistribusi</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="bg-blob b1"></div><div class="bg-blob b2"></div><div class="bg-blob b3"></div>
+
+<div class="wrap">
+
+    <header class="hero">
+        <div>
+            <span class="eyebrow">Sistem Terdistribusi &middot; HTML + PHP</span>
+            <h1>Toko Multi-Cabang <span class="grad">Terdistribusi</span></h1>
+            <p>Halaman ini (<code>index.html</code>) hanya berisi form. Semua form dikirim ke <code>proses.php</code> yang menghubungi 4 cabang.</p>
+        </div>
+    </header>
+
+    <nav class="tabs">
+        <span class="group">Halaman lain</span>
+        <a href="proses.php?aksi=status">&#128268; Status Cabang</a>
+        <a href="proses.php?aksi=log">&#128220; Log Cabang</a>
+    </nav>
+
+    <!-- ============ 1. SEND / RECV ============ -->
+    <main class="card">
+        <h2>&#128232; 1. Send / Recv (Point-to-Point)</h2>
+        <div class="concept">
+            <div><span class="tag">Konsep</span><p><code>MPI_Send</code> dan <code>MPI_Recv</code>: satu proses mengirim, satu proses lain menerima.</p></div>
+            <div><span class="tag toko">Di toko ini</span><p>Pusat menanyakan stok ke <b>satu</b> cabang, lalu cabang itu membalas.</p></div>
+        </div>
+        <form method="post" action="proses.php" class="form">
+            <input type="hidden" name="aksi" value="sendrecv">
+            <label>Cabang tujuan
+                <select name="port">
+                    <option value="8001">Cabang Surabaya (:8001)</option>
+                    <option value="8002">Cabang Malang (:8002)</option>
+                    <option value="8003">Cabang Sidoarjo (:8003)</option>
+                    <option value="8004">Cabang Gresik (:8004)</option>
+                </select>
+            </label>
+            <label>Produk
+                <select name="item">
+                    <option>Beras 5kg</option>
+                    <option>Minyak Goreng 2L</option>
+                    <option>Gula 1kg</option>
+                    <option>Kopi Sachet</option>
+                    <option>Susu UHT</option>
+                </select>
+            </label>
+            <button class="btn" type="submit">&#128232; Kirim permintaan</button>
+        </form>
+    </main>
+
+    <!-- ============ 2. SCATTER ============ -->
+    <main class="card" style="margin-top:18px">
+        <h2>&#129513; 2. Scatter</h2>
+        <div class="concept">
+            <div><span class="tag">Konsep</span><p><code>MPI_Scatter</code>: data dipecah jadi potongan, tiap proses dapat potongan yang <b>berbeda</b>.</p></div>
+            <div><span class="tag toko">Di toko ini</span><p>Data penjualan dibagi ke 4 cabang, tiap cabang menghitung subtotal, hasilnya dikumpulkan di Pusat.</p></div>
+        </div>
+        <form method="post" action="proses.php" class="form">
+            <input type="hidden" name="aksi" value="scatter">
+            <label class="wide">Penjualan (angka dipisah koma)
+                <textarea name="numbers" rows="2">120, 340, 90, 410, 275, 180, 60, 520, 310, 205, 150, 480</textarea>
+            </label>
+            <button class="btn" type="submit">&#129513; Jalankan Scatter</button>
+        </form>
+    </main>
+
+    <!-- ============ 3. BROADCAST ============ -->
+    <main class="card" style="margin-top:18px">
+        <h2>&#128226; 3. Broadcast</h2>
+        <div class="concept">
+            <div><span class="tag">Konsep</span><p><code>MPI_Bcast</code>: satu proses mengirim <b>pesan yang sama</b> ke semua proses lain.</p></div>
+            <div><span class="tag toko">Di toko ini</span><p>Pusat mengirim pengumuman ke <b>seluruh</b> cabang, tiap cabang membalas ACK.</p></div>
+        </div>
+        <form method="post" action="proses.php" class="form">
+            <input type="hidden" name="aksi" value="broadcast">
+            <label class="wide">Isi pengumuman
+                <input type="text" name="text" value="Toko tutup lebih awal jam 18.00 hari ini" maxlength="120">
+            </label>
+            <button class="btn" type="submit">&#128226; Broadcast ke semua</button>
+        </form>
+    </main>
+
+    <footer>HTML (index.html) + PHP (proses.php) &middot; tanpa framework &middot; tanpa JavaScript</footer>
+</div>
+</body>
+</html>

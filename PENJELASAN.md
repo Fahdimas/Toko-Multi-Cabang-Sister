@@ -53,4 +53,6 @@ Buka langsung port cabang di browser, misalnya `http://127.0.0.1:8002` untuk Mal
 ## Fitur pendukung (bukan topik MPI)
 - **Halaman Status Cabang** (`proses.php?aksi=status`) + tombol Matikan/Nyalakan: untuk simulasi node gagal (`set_status` di `node.php`).
 - **Halaman Log Cabang** (`proses.php?aksi=log`): menampilkan pesan yang benar-benar diterima tiap cabang.
-- **`config.php`:** daftar cabang dan produk. Tambah cabang cukup tambah baris di `NODES` + port di skrip start.
+- **`config.php`:** daftar cabang dan produk. `NODES_AWAL` = 4 cabang bawaan, ditambah cabang tambahan dari `data/cabang_tambahan.json`.
+- **Tambah cabang** (`proses.php?aksi=status`, bagian bawah): isi nama kota, `tambah_cabang()` di `coordinator.php` memilih port kosong berikutnya (8005, 8006, ...), menyimpan ke `data/cabang_tambahan.json`, lalu menjalankan `php -S 127.0.0.1:<port> node.php` di latar belakang. Cabang baru otomatis ikut di Send/Recv, Scatter (data dibagi ke semua cabang), Broadcast, Status, dan Log. Cabang tambahan bisa dihapus (servernya dihentikan lewat aksi `shutdown` di `node.php`); 4 cabang bawaan tidak bisa dihapus.
+- Kalau server tidak bisa dijalankan otomatis (mis. `exec` dimatikan di php.ini), cabang tetap terdaftar dan Status menampilkan perintah manual yang harus dijalankan.

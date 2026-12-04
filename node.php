@@ -154,6 +154,23 @@ if ($isApi) {
         reply(200, $base + ['ok' => true]);
     }
 
+    /* hanya untuk cabang tambahan: Pusat meminta server ini berhenti (saat cabang dihapus) */
+    if ($action === 'shutdown') {
+        if ($port <= 8004) {
+            reply(403, $base + ['error' => 'Cabang bawaan tidak bisa dihentikan dari Pusat']);
+        }
+        http_response_code(200);
+        echo json_encode($base + ['ok' => true, 'status' => 'berhenti'], JSON_UNESCAPED_UNICODE);
+        @flush();
+        usleep(150000);
+        if (function_exists('posix_kill')) {
+            posix_kill(getmypid(), 15);
+        } elseif (stripos(PHP_OS_FAMILY, 'Windows') === 0) {
+            @exec('taskkill /F /PID ' . getmypid());
+        }
+        exit;
+    }
+
     /* cabang mati: semua perintah normal ditolak */
     if ($isDown) {
         reply(503, $base + ['error' => 'Cabang sedang mati']);
@@ -293,8 +310,10 @@ $produk = load_produk($port);
 $log    = read_log($logFile);
 $msg    = (string)($_GET['msg'] ?? '');
 $totalStok = 0;
+$maxStok   = 1;
 foreach ($produk as $p) {
     $totalStok += (int)$p['stok'];
+    $maxStok    = max($maxStok, (int)$p['stok']);
 }
 ?>
 <!DOCTYPE html>
@@ -304,24 +323,9 @@ foreach ($produk as $p) {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= h($me['name']) ?> - Toko Terdistribusi</title>
     <link rel="stylesheet" href="/style.css">
-    <style>
-        .tbl { width: 100%; border-collapse: collapse; margin-top: 14px; }
-        .tbl th { text-align: left; font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 8px; }
-        .tbl td { padding: 8px; border-top: 1px solid var(--card-b); vertical-align: middle; }
-        .tbl input[type=number], .add input { width: 100px; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--card-b); background: rgba(255,255,255,.07); color: var(--text); font: inherit; }
-        .add input[type=text] { width: 190px; }
-        .tbl form { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
-        .add { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
-        .flash { margin: 0 0 16px; padding: 10px 14px; border-radius: 12px; background: rgba(52,211,153,.12); border: 1px solid rgba(52,211,153,.4); }
-        .banner { padding: 12px 16px; border-radius: 14px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-        .banner.up { background: rgba(52,211,153,.12); border: 1px solid rgba(52,211,153,.4); }
-        .banner.down { background: rgba(248,113,113,.12); border: 1px solid rgba(248,113,113,.45); }
-        .btn-danger { background: linear-gradient(135deg, #ef4444, #f97316); }
-        .low { color: var(--fail); font-weight: 700; }
-        .scroll-x { overflow-x: auto; }
-    </style>
 </head>
 <body>
+<input type="checkbox" id="tema" class="tema-cb" aria-label="Ganti tema terang/gelap"><label for="tema" class="tema-btn" title="Ganti tema terang / gelap">&#127763; Tema</label>
 <div class="bg-blob b1"></div><div class="bg-blob b2"></div><div class="bg-blob b3"></div>
 
 <div class="wrap">
@@ -333,8 +337,8 @@ foreach ($produk as $p) {
             <p>Kelola barang dan stok cabang ini. Pusat membaca data ini lewat API (Send/Recv), dan mengirim pesan ke cabang ini lewat Scatter dan Broadcast.</p>
         </div>
         <div class="hero-stat">
-            <div class="big"><?= count($produk) ?><small> jenis</small></div>
-            <div><?= $totalStok ?> pcs total stok</div>
+            <div class="big"><?= angka_naik(count($produk)) ?><small> jenis</small></div>
+            <div><?= angka_naik($totalStok) ?> pcs total stok</div>
         </div>
     </header>
 
@@ -378,7 +382,8 @@ foreach ($produk as $p) {
             <?php endif; ?>
             <?php foreach ($produk as $nama => $p): $nama = (string)$nama; ?>
                 <tr>
-                    <td><b><?= h($nama) ?></b><br><small class="muted"><?= h(rp($p['harga'])) ?></small></td>
+                    <td><b><?= h($nama) ?></b><br><small class="muted"><?= h(rp($p['harga'])) ?></small>
+                        <div class="meter <?= (int)$p['stok'] <= 10 ? 'low' : '' ?>" style="--c:<?= h($me['color']) ?>" title="Stok relatif terhadap barang terbanyak"><i style="width:<?= max(3, (int)round((int)$p['stok'] / $maxStok * 100)) ?>%"></i></div></td>
                     <td>
                         <form method="post" action="/">
                             <input type="hidden" name="aksi" value="simpan">

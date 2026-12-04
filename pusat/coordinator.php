@@ -122,6 +122,150 @@ function toggle_node(int $port, string $currentState): bool
     return call_node($port, ['action' => 'set_status', 'status' => $new])['ok'];
 }
 
+/* ===================== KELOLA CABANG (tambah / hapus) ===================== */
+
+/** Pilihan ikon untuk cabang baru. */
+const IKON_CABANG = ['🏬', '🏪', '🏘️', '🌆', '🌴', '🌋', '🏝️', '🚉', '✈️', '🏰', '⛰️', '🌾'];
+const MAKS_CABANG = 12;
+
+/** Apakah ada server yang menjawab di port ini? */
+function port_terbuka(int $port, float $timeout = 0.25): bool
+{
+    $fp = @fsockopen(HOST, $port, $errno, $errstr, $timeout);
+    if ($fp) {
+        fclose($fp);
+        return true;
+    }
+    return false;
+}
+
+/** Perintah manual untuk menjalankan server cabang (ditampilkan bila otomatis gagal). */
+function perintah_node(int $port): string
+{
+    return 'php -S ' . HOST . ':' . $port . ' node.php';
+}
+
+/**
+ * Jalankan server cabang baru di latar belakang (php -S HOST:PORT node.php).
+ * Mengembalikan true bila port sudah menjawab dalam +-2 detik.
+ */
+function jalankan_node(int $port): bool
+{
+    $root   = dirname(__DIR__);
+    $router = $root . DIRECTORY_SEPARATOR . 'node.php';
+    $php    = PHP_BINARY;
+    if (!function_exists('exec') && !function_exists('popen')) {
+        return false;
+    }
+    if (stripos(PHP_OS_FAMILY, 'Windows') === 0) {
+        $cmd = 'start "Cabang :' . $port . '" /B "' . $php . '" -S ' . HOST . ':' . $port . ' -t "' . $root . '" "' . $router . '" >NUL 2>&1';
+        @pclose(@popen($cmd, 'r'));
+    } else {
+        // Penting: tutup dulu semua file/socket warisan (fd 3 ke atas). Kalau tidak, server cabang baru ikut memegang
+        // socket port Pusat, sehingga Pusat tidak bisa dijalankan ulang ("Address already in use").
+        $tutup = 'for ((i=3;i<256;i++)); do eval "exec $i>&-"; done; exec "$@"';
+        $cmd = 'cd ' . escapeshellarg($root) . ' && nohup bash -c ' . escapeshellarg($tutup) . ' _ '
+            . escapeshellarg($php) . ' -S ' . HOST . ':' . $port . ' ' . escapeshellarg($router) . ' >/dev/null 2>&1 </dev/null &';
+        @exec($cmd);
+    }
+    for ($i = 0; $i < 20; $i++) {
+        usleep(100000);
+        if (port_terbuka($port)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Tulis ulang daftar cabang tambahan (dengan kunci file supaya aman). */
+function simpan_cabang_tambahan(array $daftar): void
+{
+    if (!is_dir(DATA_DIR)) {
+        @mkdir(DATA_DIR, 0777, true);
+    }
+    file_put_contents(file_cabang_tambahan(), json_encode($daftar, JSON_UNESCAPED_UNICODE), LOCK_EX);
+}
+
+/**
+ * Daftarkan cabang baru lalu jalankan servernya.
+ * Hasil: ['ok' => bool, 'msg' => string, 'port' => int|null, 'started' => bool, 'cmd' => string]
+ */
+function tambah_cabang(string $nama, string $kode, string $ikon): array
+{
+    $gagal = fn(string $m) => ['ok' => false, 'msg' => $m, 'port' => null, 'started' => false, 'cmd' => ''];
+
+    $nama = trim(preg_replace('/\s+/', ' ', $nama));
+    $nama = preg_replace('/^cabang\s+/i', '', $nama);
+    if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9 .\-]{1,22}$/', $nama)) {
+        return $gagal('Nama kota 2-23 karakter (huruf A-Z, angka, spasi, titik, strip).');
+    }
+    $nama = 'Cabang ' . ucwords(strtolower($nama));
+
+    $kode = strtoupper(trim($kode));
+    if ($kode === '') {
+        $kode = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', substr($nama, 7)), 0, 3));
+    }
+    if (!preg_match('/^[A-Z0-9]{2,4}$/', $kode)) {
+        return $gagal('Kode singkat 2-4 huruf/angka (contoh: MDN).');
+    }
+    if (!in_array($ikon, IKON_CABANG, true)) {
+        $ikon = IKON_CABANG[0];
+    }
+    if (count(NODES) >= MAKS_CABANG) {
+        return $gagal('Maksimal ' . MAKS_CABANG . ' cabang supaya tampilan tetap rapi.');
+    }
+    foreach (NODES as $n) {
+        if (strtolower($n['name']) === strtolower($nama)) {
+            return $gagal($nama . ' sudah ada.');
+        }
+        if ($n['short'] === $kode) {
+            return $gagal('Kode ' . $kode . ' sudah dipakai ' . $n['name'] . '.');
+        }
+    }
+
+    // cari port kosong: setelah port tertinggi, lewati yang sedang dipakai program lain
+    $port = max(array_keys(NODES)) + 1;
+    $coba = 0;
+    while (($port === COORD_PORT || port_terbuka($port)) && $coba++ < 30) {
+        $port++;
+    }
+    if ($coba >= 30) {
+        return $gagal('Tidak menemukan port kosong.');
+    }
+
+    $tambahan        = muat_cabang_tambahan();
+    $tambahan[$port] = [
+        'name'  => $nama,
+        'short' => $kode,
+        'icon'  => $ikon,
+        'color' => WARNA_CABANG[count($tambahan) % count(WARNA_CABANG)],
+    ];
+    simpan_cabang_tambahan($tambahan);
+
+    $jalan = jalankan_node($port);
+    return [
+        'ok' => true, 'port' => $port, 'started' => $jalan, 'cmd' => perintah_node($port),
+        'msg' => $nama . ' ditambahkan di port ' . $port . ($jalan ? ' dan servernya sudah jalan.' : '. Server belum jalan otomatis, jalankan manual: ' . perintah_node($port)),
+    ];
+}
+
+/** Hapus cabang tambahan (cabang bawaan tidak bisa dihapus). Server dihentikan bila bisa. */
+function hapus_cabang(int $port): array
+{
+    $tambahan = muat_cabang_tambahan();
+    if (!isset($tambahan[$port])) {
+        return ['ok' => false, 'msg' => 'Hanya cabang tambahan yang bisa dihapus.'];
+    }
+    $nama = $tambahan[$port]['name'];
+    call_node($port, ['action' => 'shutdown'], 1.0);   // minta server cabang berhenti sendiri
+    unset($tambahan[$port]);
+    simpan_cabang_tambahan($tambahan);
+    foreach (['produk_%d.json', 'log_%d.json', 'status_%d.txt'] as $f) {
+        @unlink(DATA_DIR . '/' . sprintf($f, $port));
+    }
+    return ['ok' => true, 'msg' => $nama . ' dihapus.'];
+}
+
 /* ===================== MPI 1: SEND / RECV ===================== */
 
 function demo_sendrecv(int $port, string $item): array
@@ -141,8 +285,37 @@ function demo_sendrecv(int $port, string $item): array
 
 /* ===================== MPI 2: SCATTER (+ GATHER) ===================== */
 
-function demo_scatter(string $raw): array
+/**
+ * Bagi data ke sejumlah proses secara ADIL (seperti MPI_Scatterv).
+ * Contoh 10 transaksi ke 4 cabang -> 3, 3, 2, 2 (bukan 3, 3, 3, 1).
+ */
+function split_even(array $nums, int $parts): array
 {
+    $n      = count($nums);
+    $base   = intdiv($n, $parts);
+    $extra  = $n % $parts;      // sisa dibagikan satu-satu ke cabang pertama
+    $chunks = [];
+    $pos    = 0;
+    for ($i = 0; $i < $parts; $i++) {
+        $len      = $base + ($i < $extra ? 1 : 0);
+        $chunks[] = array_slice($nums, $pos, $len);
+        $pos     += $len;
+    }
+    return $chunks;
+}
+
+function demo_scatter(string $raw, int $acak = 0): array
+{
+    // Mode acak: Pusat "menerima" sejumlah transaksi hari ini (nilai 50 s/d 600 ribu Rupiah)
+    if ($acak > 0) {
+        $acak = min($acak, 60);
+        $raw  = '';
+        $tmp  = [];
+        for ($i = 0; $i < $acak; $i++) {
+            $tmp[] = mt_rand(5, 60) * 10;
+        }
+        $raw = implode(', ', $tmp);
+    }
     $parts = preg_split('/[\s,;]+/', trim($raw), -1, PREG_SPLIT_NO_EMPTY);
     $nums  = [];
     foreach ($parts as $p) {
@@ -151,44 +324,62 @@ function demo_scatter(string $raw): array
         }
     }
     if (count($nums) < 1) {
-        return ['error' => 'Masukkan minimal 1 angka (pisahkan dengan koma).'];
+        return ['error' => 'Masukkan minimal 1 nilai transaksi (pisahkan dengan koma), atau isi kolom "transaksi acak".'];
+    }
+    if (count($nums) > 60) {
+        $nums = array_slice($nums, 0, 60); // batasi supaya tampilan tetap rapi
     }
 
     $ports  = array_keys(NODES);
-    $size   = (int)ceil(count($nums) / count($ports));
-    $chunks = array_chunk($nums, $size);
+    $chunks = split_even($nums, count($ports));
 
-    // SCATTER: bagi data ke cabang
-    $jobs = [];
+    // LANGKAH 1-2: SPLIT di Pusat, lalu SCATTER (kirim potongan BERBEDA ke tiap cabang)
+    $jobs  = [];
     $trace = [];
     foreach ($chunks as $i => $c) {
+        if (count($c) === 0) {
+            continue; // data lebih sedikit dari jumlah cabang -> cabang ini tidak kebagian
+        }
         $p = $ports[$i];
         $jobs[$p] = ['action' => 'compute', 'numbers' => $c];
         $trace[] = tr('Pusat', nname($p), 'SCATTER: kirim [' . implode(', ', $c) . ']', 'ok');
     }
     $res = call_nodes($jobs, 3.0);
 
-    // GATHER: kumpulkan hasil
-    $total = 0.0;
+    // LANGKAH 3-4: cabang menghitung, Pusat mengumpulkan (GATHER) subtotal tiap cabang
+    $total    = 0.0;
     $complete = true;
-    $rows = [];
+    $rows     = [];
+    $offset   = 0;
     foreach ($chunks as $i => $c) {
-        $p = $ports[$i];
+        $p   = $ports[$i];
+        $row = [
+            'rank' => $i + 1, 'port' => $p, 'chunk' => $c, 'from' => $offset + 1, 'to' => $offset + count($c),
+            'used' => count($c) > 0, 'sum' => null, 'min' => null, 'max' => null, 'ms' => null,
+        ];
+        $offset += count($c);
+        if (count($c) === 0) {
+            $trace[] = tr(nname($p), 'Pusat', 'Tidak kebagian transaksi (transaksi lebih sedikit dari jumlah cabang)', 'skip');
+            $rows[] = $row;
+            continue;
+        }
         $r = $res[$p];
+        $row['ms'] = $r['ms'];
         if ($r['ok']) {
-            $sum = $r['data']['sum'];
-            $total += $sum;
-            $trace[] = tr(nname($p), 'Pusat', 'GATHER: subtotal = ' . $sum, 'ok', $r['ms']);
+            $row['sum'] = $r['data']['sum'];
+            $row['min'] = $r['data']['min'] ?? null;
+            $row['max'] = $r['data']['max'] ?? null;
+            $total += $row['sum'];
+            $trace[] = tr(nname($p), 'Pusat', 'GATHER: subtotal = ' . $row['sum'], 'ok', $r['ms']);
         } else {
-            $sum = null;
             $complete = false;
             $trace[] = tr(nname($p), 'Pusat', 'GATHER: gagal, ' . errmsg($r), 'fail', $r['ms']);
         }
-        $rows[] = ['port' => $p, 'chunk' => $c, 'sum' => $sum];
+        $rows[] = $row;
     }
 
     return [
-        'trace' => $trace, 'rows' => $rows, 'total' => $total,
+        'trace' => $trace, 'rows' => $rows, 'total' => $total, 'numbers' => $nums,
         'expected' => array_sum($nums), 'complete' => $complete, 'count' => count($nums),
     ];
 }
@@ -206,7 +397,9 @@ function demo_broadcast(string $text): array
 
     $trace = [];
     $ok = 0;
+    $rows = [];
     foreach ($res as $p => $r) {
+        $rows[] = ['port' => $p, 'ok' => $r['ok'], 'ms' => $r['ms']];
         $trace[] = tr('Pusat', nname($p), 'BROADCAST: "' . $text . '"', 'ok');
         if ($r['ok']) {
             $ok++;
@@ -215,7 +408,7 @@ function demo_broadcast(string $text): array
             $trace[] = tr(nname($p), 'Pusat', 'Tidak ada ACK, ' . errmsg($r) . ' (tanpa retry)', 'fail', $r['ms']);
         }
     }
-    return ['trace' => $trace, 'msg_id' => $msgId, 'delivered' => $ok, 'total' => count(NODES)];
+    return ['trace' => $trace, 'msg_id' => $msgId, 'delivered' => $ok, 'total' => count(NODES), 'rows' => $rows, 'text' => $text];
 }
 
 /* ===================== MONITOR LOG ===================== */

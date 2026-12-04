@@ -66,3 +66,18 @@ Penjelasan lengkap tiap topik ada di `PENJELASAN.md`.
 - "Ekstensi cURL belum aktif": aktifkan `extension=curl` di php.ini.
 - Semua cabang tampil "tidak terjangkau": server node belum jalan atau port bentrok. Ubah port di `config.php` dan skrip start.
 - Folder `data/` menyimpan log dan status cabang; aman dihapus isinya.
+
+## Animasi (semua CSS murni, tanpa JavaScript)
+- **Send/Recv, Scatter, Broadcast**: tiap konsep punya animasi alur 10 detik (paket data, cabang bekerja, balasan/ACK). Di halaman hasil, animasi memakai data asli (cabang yang mati tampil merah).
+- **Semua halaman**: hero masuk bertahap, orbit + denyut jaringan, bar progres scroll, kartu muncul saat di-scroll, tombol berdenyut, transisi antar halaman.
+- **Status**: kartu muncul bertahap, radar online, meter respon. **Log**: indikator LIVE + hitung mundur refresh. **Cabang**: angka stok naik, meter stok per barang, baris tabel bertahap, banner menyala/bergaris saat mati.
+- Mengikuti pengaturan `prefers-reduced-motion` (animasi dimatikan bila diminta sistem).
+
+## Tambah cabang
+Buka **Status Cabang** > bagian *Tambah cabang baru* (atau tombol "Tambah cabang" di menu). Server cabang baru langsung dijalankan di port berikutnya. `start.sh` / `start.bat` otomatis ikut menjalankan cabang tambahan saat dijalankan ulang (daftar dibaca dari `daftar_port.php`).
+Form utama sekarang `pusat/index.php` (supaya daftar cabang dinamis); `pusat/index.html` hanya mengalihkan ke sana.
+
+## Tema terang / gelap
+Tombol **Tema** di pojok kanan bawah setiap halaman. Bawaannya mengikuti pengaturan sistem; tombol membaliknya untuk halaman itu (CSS murni, tanpa JavaScript, jadi pilihan tidak diingat antar-halaman).
+Arahkan kursor ke animasi alur untuk menjeda.
+

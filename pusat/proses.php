@@ -29,6 +29,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $aksi === 'tambah_cabang') {
     header('Location: proses.php?aksi=status&tipe=' . ($r['ok'] ? 'ok' : 'err') . '&msg=' . urlencode($r['msg']));
     exit;
 }
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $aksi === 'nyalakan_server') {
+    $port = (int)($_POST['port'] ?? 0);
+    if (isset(NODES[$port])) {
+        $ok  = port_terbuka($port) || jalankan_node($port);
+        $msg = $ok ? NODES[$port]['name'] . ' (port ' . $port . ') servernya sudah jalan.'
+                   : 'Server port ' . $port . ' gagal dijalankan otomatis. Jalankan manual: ' . perintah_node($port);
+    } else {
+        $ok  = false;
+        $msg = 'Cabang tidak dikenal.';
+    }
+    header('Location: proses.php?aksi=status&tipe=' . ($ok ? 'ok' : 'err') . '&msg=' . urlencode($msg));
+    exit;
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $aksi === 'hapus_cabang') {
     $r = hapus_cabang((int)($_POST['port'] ?? 0));
     header('Location: proses.php?aksi=status&tipe=' . ($r['ok'] ? 'ok' : 'err') . '&msg=' . urlencode($r['msg']));
@@ -353,7 +366,9 @@ function render_scatter(array $result): void
                     <?php if ($st === 'online'): ?>
                         <div class="lat"><small><span>respon</span><span><?= h($s['ms']) ?> ms</span></small><div class="meter"><i style="width:<?= max(6, min(100, (int)round($s['ms'] / 2))) ?>%"></i></div></div>
                     <?php endif; ?>
-                    <div class="hint"><a href="<?= h(node_url($p)) ?>" target="_blank">Buka halaman cabang ↗</a></div>
+                    <?php if ($st !== 'offline'): ?>
+                        <div class="hint"><a href="<?= h(node_url($p)) ?>" target="_blank">Buka halaman cabang ↗</a></div>
+                    <?php endif; ?>
                     <?php if ($st !== 'offline'): ?>
                         <form method="post" action="proses.php">
                             <input type="hidden" name="aksi" value="toggle">
@@ -362,7 +377,12 @@ function render_scatter(array $result): void
                             <button class="btn-mini" type="submit"><?= $st === 'online' ? '⏻ Matikan' : '⏻ Nyalakan' ?></button>
                         </form>
                     <?php else: ?>
-                        <div class="hint">Server node tidak jalan. Jalankan: <code><?= h(perintah_node($p)) ?></code></div>
+                        <div class="hint">Server node tidak jalan. Klik tombol di bawah, atau jalankan manual: <code><?= h(perintah_node($p)) ?></code></div>
+                        <form method="post" action="proses.php">
+                            <input type="hidden" name="aksi" value="nyalakan_server">
+                            <input type="hidden" name="port" value="<?= $p ?>">
+                            <button class="btn-mini" type="submit">&#9654; Jalankan server</button>
+                        </form>
                     <?php endif; ?>
                     <?php if ($p > 8004): ?>
                         <form method="post" action="proses.php">

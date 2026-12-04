@@ -80,6 +80,9 @@ function errmsg(array $r): string
     if ($r['http'] === 503) {
         return 'cabang mati (503)';
     }
+    if ($r['http'] === 404) {
+        return 'barang tidak ada di cabang itu (404)';
+    }
     if ($r['http'] === 0) {
         return 'tidak ada respon / timeout';
     }
@@ -133,7 +136,7 @@ function demo_sendrecv(int $port, string $item): array
     } else {
         $trace[] = tr($name, 'Pusat', 'RECV: gagal, ' . errmsg($r), 'fail', $r['ms']);
     }
-    return ['trace' => $trace, 'ok' => $r['ok'], 'port' => $port, 'item' => $item, 'qty' => $qty];
+    return ['trace' => $trace, 'ok' => $r['ok'], 'port' => $port, 'item' => $item, 'qty' => $qty, 'err' => $r['ok'] ? '' : errmsg($r)];
 }
 
 /* ===================== MPI 2: SCATTER (+ GATHER) ===================== */

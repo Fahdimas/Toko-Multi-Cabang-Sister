@@ -41,7 +41,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'sendrecv':
             $port = (int)($_POST['port'] ?? 0);
             $item = (string)($_POST['item'] ?? '');
-            if (isset(NODES[$port]) && in_array($item, PRODUCTS, true)) {
+            $item = trim($item);
+            if (isset(NODES[$port]) && $item !== '') {
                 $result = demo_sendrecv($port, $item);
             }
             break;
@@ -101,6 +102,10 @@ function node_color(int $p): string
         <a href="index.html">⬅ Kembali ke form (index.html)</a>
         <a href="proses.php?aksi=status" class="<?= $aksi === 'status' ? 'active' : '' ?>">🔌 Status Cabang</a>
         <a href="proses.php?aksi=log" class="<?= $aksi === 'log' ? 'active' : '' ?>">📜 Log Cabang</a>
+        <span class="group">Halaman cabang</span>
+        <?php foreach (NODES as $p => $n): ?>
+            <a href="<?= h(node_url($p)) ?>" target="_blank"><?= $n['icon'] ?> <?= h($n['short']) ?></a>
+        <?php endforeach; ?>
     </nav>
 
     <main class="card">
@@ -118,7 +123,7 @@ function node_color(int $p): string
                         <small>stok <?= h($result['item']) ?></small>
                     </div>
                 <?php else: ?>
-                    <div class="alert">Cabang tidak membalas. Coba nyalakan cabangnya di halaman Status Cabang.</div>
+                    <div class="alert">Gagal: <?= h($result['err']) ?>. Cek halaman Status Cabang, atau pastikan nama barangnya ada di cabang itu.</div>
                 <?php endif; ?>
                 <?php render_trace($result['trace']); ?>
             </div>
@@ -172,6 +177,7 @@ function node_color(int $p): string
                         <?php elseif ($st === 'simulated'): ?>mati (simulasi)
                         <?php else: ?>tidak terjangkau<?php endif; ?>
                     </div>
+                    <div class="hint"><a href="<?= h(node_url($p)) ?>" target="_blank">Buka halaman cabang ↗</a></div>
                     <?php if ($st !== 'offline'): ?>
                         <form method="post" action="proses.php">
                             <input type="hidden" name="aksi" value="toggle">

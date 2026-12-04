@@ -42,6 +42,14 @@ Cara baca alur: Browser buka `index.html` -> isi form -> submit ke `pusat/proses
 | Isi data | pertanyaan 1 cabang | potongan **berbeda** | pesan **sama** |
 | Arah balasan | 1 jawaban | subtotal tiap cabang | ACK tiap cabang |
 
+## Halaman Cabang (tampilan konsumen)
+Buka langsung port cabang di browser, misalnya `http://127.0.0.1:8002` untuk Malang.
+- **CRUD barang:** Create (tambah barang), Read (tabel barang), Update (ubah stok/harga, tambah stok), Delete (hapus). Disimpan di `data/produk_<port>.json`.
+- **Matikan/Nyalakan sendiri:** cabang bisa menonaktifkan dirinya. Saat mati, request dari Pusat ditolak (503), jadi Send/Recv, Scatter, dan Broadcast gagal ke cabang itu.
+- **Aktivitas dari Pusat:** riwayat pertanyaan stok, potongan Scatter, dan pesan Broadcast yang diterima cabang itu.
+- **Kaitannya dengan MPI:** stok yang dijawab di Send/Recv adalah data dari CRUD ini. Jadi tambah stok di cabang, lalu tanya dari Pusat, angkanya ikut berubah.
+- **Kenapa satu file bisa dua wajah:** `node.php` memeriksa jenis request. POST berisi JSON dari Pusat dibalas JSON (API), selain itu dari browser ditampilkan sebagai halaman web.
+
 ## Fitur pendukung (bukan topik MPI)
 - **Halaman Status Cabang** (`proses.php?aksi=status`) + tombol Matikan/Nyalakan: untuk simulasi node gagal (`set_status` di `node.php`).
 - **Halaman Log Cabang** (`proses.php?aksi=log`): menampilkan pesan yang benar-benar diterima tiap cabang.

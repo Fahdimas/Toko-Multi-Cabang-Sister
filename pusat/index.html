@@ -23,6 +23,11 @@
         <span class="group">Halaman lain</span>
         <a href="proses.php?aksi=status">&#128268; Status Cabang</a>
         <a href="proses.php?aksi=log">&#128220; Log Cabang</a>
+        <span class="group">Halaman cabang</span>
+        <a href="http://127.0.0.1:8001/" target="_blank">&#127961; Surabaya</a>
+        <a href="http://127.0.0.1:8002/" target="_blank">&#127956; Malang</a>
+        <a href="http://127.0.0.1:8003/" target="_blank">&#127981; Sidoarjo</a>
+        <a href="http://127.0.0.1:8004/" target="_blank">&#9875; Gresik</a>
     </nav>
 
     <!-- ============ 1. SEND / RECV ============ -->
@@ -42,14 +47,12 @@
                     <option value="8004">Cabang Gresik (:8004)</option>
                 </select>
             </label>
-            <label>Produk
-                <select name="item">
-                    <option>Beras 5kg</option>
-                    <option>Minyak Goreng 2L</option>
-                    <option>Gula 1kg</option>
-                    <option>Kopi Sachet</option>
-                    <option>Susu UHT</option>
-                </select>
+            <label>Nama barang
+                <input type="text" name="item" list="daftar-barang" value="Beras 5kg" maxlength="40" required>
+                <datalist id="daftar-barang">
+                    <option value="Beras 5kg"><option value="Minyak Goreng 2L"><option value="Gula 1kg">
+                    <option value="Kopi Sachet"><option value="Susu UHT">
+                </datalist>
             </label>
             <button class="btn" type="submit">&#128232; Kirim permintaan</button>
         </form>

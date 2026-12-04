@@ -29,7 +29,12 @@ Browser --(form di index.html)--> PUSAT :8000 (pusat/proses.php + coordinator.ph
          +----------+---------+---------+
      CABANG:8001  :8002     :8003     :8004     (node.php, 1 file untuk semua cabang)
 ```
-Cabang adalah API: menerima JSON, membalas JSON. Coba buka http://127.0.0.1:8001 di browser.
+Setiap cabang punya **dua wajah** (satu file `node.php`):
+- **API** untuk Pusat: menerima request JSON (POST), membalas JSON.
+- **Halaman web** untuk konsumen/cabang: buka http://127.0.0.1:8001 (dst. 8002-8004) di browser.
+  Isinya CRUD barang (tambah, ubah stok/harga, tambah stok, hapus), tombol **Matikan/Nyalakan cabang** sendiri,
+  dan riwayat aktivitas dari Pusat (Send/Recv, Scatter, Broadcast).
+  Data barang disimpan di `data/produk_<port>.json`.
 
 ## 2 file utama (HTML + PHP)
 | File | Isi |
@@ -37,7 +42,7 @@ Cabang adalah API: menerima JSON, membalas JSON. Coba buka http://127.0.0.1:8001
 | `pusat/index.html` | Halaman **HTML** statis: 3 form (Send/Recv, Scatter, Broadcast) |
 | `pusat/proses.php` | Halaman **PHP**: menerima form, menghubungi cabang, menampilkan hasil (+ halaman Status & Log) |
 
-(`pusat/coordinator.php` dan `node.php` adalah logika pendukung, `style.css` untuk tampilan.)
+(`pusat/coordinator.php` dan `node.php` adalah logika pendukung, `style.css` untuk tampilan. `node.php` juga menampilkan halaman cabang.)
 
 ## 3 topik MPI dan letak kodenya
 | Topik | Fungsi di `pusat/coordinator.php` | Aksi di `node.php` |
@@ -50,12 +55,14 @@ Catatan: MPI di sini adalah **simulasi konsep** MPI memakai HTTP antar-proses, b
 Penjelasan lengkap tiap topik ada di `PENJELASAN.md`.
 
 ## Skenario demo saat presentasi
-1. Form **Send/Recv** di `index.html`: pilih cabang + produk, lihat alur SEND lalu RECV (hanya 1 cabang yang dihubungi).
+0. Buka halaman cabang (mis. http://127.0.0.1:8002), tambah barang baru atau tambah stok.
+1. Form **Send/Recv** di `index.html`: pilih cabang + nama barang, stok yang tampil = data dari halaman cabang tadi (hanya 1 cabang yang dihubungi).
 2. Form **Scatter**: 12 angka dibagi ke 4 cabang, tiap cabang menghitung subtotal, hasilnya dikumpulkan dan dicek cocok.
 3. Form **Broadcast**: kirim pesan yang sama ke semua cabang, buka halaman **Log Cabang** untuk bukti pesan sampai.
-   Coba klik "Matikan" di halaman **Status Cabang** lalu broadcast lagi: cabang itu tidak menerima pesan (tanpa retry).
+   Matikan cabang dari **halamannya sendiri** (atau lewat halaman **Status Cabang** di Pusat) lalu broadcast lagi: cabang itu tidak menerima pesan (tanpa retry).
 
 ## Masalah umum
+- Halaman cabang malah menampilkan JSON (`{"node":...,"ok":true}`): masih ada server **lama** di port itu. Jalankan ulang `start.bat` (sudah otomatis menutup server lama), lalu Ctrl+F5. Tes: `http://127.0.0.1:8001/style.css` harus menampilkan CSS.
 - "Ekstensi cURL belum aktif": aktifkan `extension=curl` di php.ini.
 - Semua cabang tampil "tidak terjangkau": server node belum jalan atau port bentrok. Ubah port di `config.php` dan skrip start.
 - Folder `data/` menyimpan log dan status cabang; aman dihapus isinya.

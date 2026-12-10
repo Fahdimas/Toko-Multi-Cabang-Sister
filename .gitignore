@@ -1,3 +1,4 @@
-data/log_*
-data/status_*
-data/produk_*
+data/users.json
+data/api.key
+data/sessions/
+data/cabang_tambahan.json

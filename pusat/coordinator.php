@@ -2,7 +2,7 @@
 /**
  * LOGIKA PUSAT (COORDINATOR)
  * Berisi 3 demo: Send/Recv (point-to-point), Scatter-Gather, dan Broadcast.
- * Komunikasi ke cabang memakai API (HTTP + JSON) lewat cURL bawaan PHP.
+ * Komunikasi ke cabang memakai API (HTTP + JSON) lewat stream socket bawaan PHP (tanpa cURL).
  */
 
 /* ===================== KOMUNIKASI API ===================== */
@@ -13,54 +13,95 @@ function node_url(int $port): string
 }
 
 /**
- * Kirim request ke BANYAK node sekaligus (paralel) memakai curl_multi.
+ * Kirim request ke BANYAK node sekaligus (paralel) memakai stream socket bawaan PHP
+ * (stream_socket_client + stream_select), tanpa ekstensi cURL.
  * $jobs = [ port => payload(array) ]
  * Hasil = [ port => ['ok','http','data','ms','err'] ]
  */
 function call_nodes(array $jobs, float $timeout = 2.0): array
 {
-    $mh = curl_multi_init();
-    $handles = [];
+    $token = api_token();
+    $t0    = microtime(true);
+    $conn  = [];   // id resource => ['port','fp','buf']
+    $out   = [];
+
     foreach ($jobs as $port => $payload) {
-        $ch = curl_init(node_url((int)$port));
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER    => true,
-            CURLOPT_POST              => true,
-            CURLOPT_POSTFIELDS        => json_encode($payload),
-            CURLOPT_HTTPHEADER        => ['Content-Type: application/json'],
-            CURLOPT_CONNECTTIMEOUT_MS => 800,
-            CURLOPT_TIMEOUT_MS        => (int)($timeout * 1000),
-        ]);
-        curl_multi_add_handle($mh, $ch);
-        $handles[$port] = $ch;
-    }
-
-    $running = 0;
-    do {
-        $status = curl_multi_exec($mh, $running);
-        if ($running > 0 && curl_multi_select($mh, 0.1) === -1) {
-            usleep(1000);
+        $body = json_encode($payload, JSON_UNESCAPED_UNICODE);
+        $req  = "POST / HTTP/1.1\r\nHost: " . HOST . ':' . $port . "\r\n"
+              . "Content-Type: application/json\r\nX-Api-Token: $token\r\n"
+              . 'Content-Length: ' . strlen($body) . "\r\nConnection: close\r\n\r\n" . $body;
+        $errno = 0;
+        $errstr = '';
+        $fp = @stream_socket_client('tcp://' . HOST . ':' . $port, $errno, $errstr, 0.8);
+        if (!$fp) {
+            $out[$port] = ['ok' => false, 'http' => 0, 'data' => null, 'ms' => round((microtime(true) - $t0) * 1000), 'err' => $errstr ?: 'koneksi ditolak'];
+            continue;
         }
-    } while ($running > 0 && $status === CURLM_OK);
-
-    $out = [];
-    foreach ($handles as $port => $ch) {
-        $body = curl_multi_getcontent($ch);
-        $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $ms   = round(curl_getinfo($ch, CURLINFO_TOTAL_TIME) * 1000);
-        $err  = curl_error($ch);
-        $data = is_string($body) ? json_decode($body, true) : null;
-        $out[$port] = [
-            'ok'   => ($http === 200 && is_array($data)),
-            'http' => $http,
-            'data' => is_array($data) ? $data : null,
-            'ms'   => $ms,
-            'err'  => $err,
-        ];
-        curl_multi_remove_handle($mh, $ch);
+        fwrite($fp, $req);              // request kecil, ditulis sebelum mode non-blocking
+        stream_set_blocking($fp, false);
+        $conn[(int)$fp] = ['port' => $port, 'fp' => $fp, 'buf' => ''];
     }
-    curl_multi_close($mh);
-    return $out;
+
+    while ($conn) {
+        $sisa = $timeout - (microtime(true) - $t0);
+        if ($sisa <= 0) {
+            break;
+        }
+        $read = array_column($conn, 'fp');
+        $w = $e = null;
+        if (@stream_select($read, $w, $e, 0, (int)min(200000, $sisa * 1000000)) === false) {
+            break;
+        }
+        foreach ($read as $fp) {
+            $id    = (int)$fp;
+            $chunk = fread($fp, 65536);
+            if ($chunk !== false && $chunk !== '') {
+                $conn[$id]['buf'] .= $chunk;
+            }
+            if (feof($fp)) {
+                $out[$conn[$id]['port']] = parse_http_response($conn[$id]['buf'], round((microtime(true) - $t0) * 1000));
+                fclose($fp);
+                unset($conn[$id]);
+            }
+        }
+    }
+    foreach ($conn as $c) {      // sisa = timeout
+        fclose($c['fp']);
+        $out[$c['port']] = ['ok' => false, 'http' => 0, 'data' => null, 'ms' => round($timeout * 1000), 'err' => 'timeout'];
+    }
+
+    $urut = [];
+    foreach (array_keys($jobs) as $port) {
+        $urut[$port] = $out[$port];
+    }
+    return $urut;
+}
+
+/** Urai balasan HTTP mentah menjadi ['ok','http','data','ms','err']. */
+function parse_http_response(string $raw, $ms): array
+{
+    $gagal = ['ok' => false, 'http' => 0, 'data' => null, 'ms' => $ms, 'err' => 'balasan tidak valid'];
+    $pos = strpos($raw, "\r\n\r\n");
+    if ($pos === false || !preg_match('#^HTTP/\d\.\d (\d{3})#', $raw, $m)) {
+        return $gagal;
+    }
+    $head = substr($raw, 0, $pos);
+    $body = substr($raw, $pos + 4);
+    if (stripos($head, 'transfer-encoding: chunked') !== false) {
+        $dec = '';
+        while ($body !== '' && ($p = strpos($body, "\r\n")) !== false) {
+            $len = hexdec(substr($body, 0, $p));
+            if ($len === 0) {
+                break;
+            }
+            $dec .= substr($body, $p + 2, $len);
+            $body = substr($body, $p + 2 + $len + 2);
+        }
+        $body = $dec;
+    }
+    $http = (int)$m[1];
+    $data = json_decode($body, true);
+    return ['ok' => ($http === 200 && is_array($data)), 'http' => $http, 'data' => is_array($data) ? $data : null, 'ms' => $ms, 'err' => ''];
 }
 
 /** Kirim request ke SATU node. */
@@ -386,12 +427,12 @@ function demo_scatter(string $raw, int $acak = 0): array
 
 /* ===================== MPI 3: BROADCAST ===================== */
 
-function demo_broadcast(string $text): array
+function demo_broadcast(string $text, string $oleh = 'Pusat'): array
 {
     $msgId = 'MSG-' . substr(md5(uniqid('', true)), 0, 6);
     $jobs = [];
     foreach (NODES as $p => $_) {
-        $jobs[$p] = ['action' => 'message', 'msg_id' => $msgId, 'type' => 'broadcast', 'text' => $text, 'from' => 'Pusat'];
+        $jobs[$p] = ['action' => 'message', 'msg_id' => $msgId, 'type' => 'broadcast', 'text' => $text, 'from' => $oleh];
     }
     $res = call_nodes($jobs);
 

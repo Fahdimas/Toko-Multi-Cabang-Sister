@@ -12,6 +12,7 @@
  *            berisi CRUD barang/stok dan tombol matikan/nyalakan cabang
  */
 require __DIR__ . '/config.php';
+require __DIR__ . '/auth.php';
 
 $port = (int)($_SERVER['SERVER_PORT'] ?? 0);
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
@@ -23,11 +24,15 @@ if ($path === '/style.css') {
     exit;
 }
 
-/* API = POST dengan Content-Type JSON (dikirim Pusat lewat cURL). Selain itu = halaman web. */
-$isApi = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
+/* Tiga jenis request:
+ *  1) REST CRUD   : /api/produk[/nama]  (GET, POST, PUT, DELETE) untuk pengguna yang login (sesi/cookie)
+ *  2) API Pusat   : POST JSON ke "/" dengan header X-Api-Token (antar-node)
+ *  3) Halaman web : selain itu */
+$isRest = $path === '/api/produk' || strpos((string)$path, '/api/produk/') === 0;
+$isApi  = !$isRest && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
     && stripos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== false;
 
-if ($isApi) {
+if ($isApi || $isRest) {
     header('Content-Type: application/json; charset=utf-8');
 }
 
@@ -118,21 +123,152 @@ function load_produk(int $port): array
     return $a;
 }
 
-function catat(string $logFile, string $type, string $text, string $msgId = '-'): void
+function catat(string $logFile, string $type, string $text, string $msgId = '-', string $from = 'Pusat'): void
 {
     write_log($logFile, [
         'time'   => date('H:i:s'),
         'msg_id' => $msgId,
         'type'   => $type,
         'text'   => $text,
-        'from'   => 'Pusat',
+        'from'   => $from,
     ]);
+}
+
+/* ---------- CRUD barang: SEMUA perubahan lewat ubah_produk() (satu kunci file, atomik) ---------- */
+function ubah_produk(int $port, callable $fn)
+{
+    load_produk($port);                       // pastikan file ada (isi awal)
+    return ubah_json(produk_file($port), $fn);
+}
+
+/** Setiap fungsi crud_* mengembalikan [bool berhasil, string pesan]. Dipakai bersama oleh form web dan REST. */
+function crud_tambah(int $port, string $nama, int $stok, int $harga, string $oleh): array
+{
+    $nama = trim($nama);
+    if ($nama === '') {
+        return [false, 'Nama barang wajib diisi.'];
+    }
+    if (strlen($nama) > 40) {
+        return [false, 'Nama barang maksimal 40 karakter.'];
+    }
+    $r = ubah_produk($port, function (array &$p) use ($nama, $stok, $harga) {
+        if (isset($p[$nama])) {
+            return [false, "Barang \"$nama\" sudah ada. Gunakan Simpan / Tambah stok."];
+        }
+        $p[$nama] = ['stok' => max(0, $stok), 'harga' => max(0, $harga)];
+        return [true, "Barang \"$nama\" ditambahkan."];
+    });
+    if ($r[0]) {
+        catat(DATA_DIR . "/log_$port.json", 'crud', "$oleh menambah barang \"$nama\" (stok $stok)", '-', $oleh);
+    }
+    return $r;
+}
+
+function crud_simpan(int $port, string $nama, ?int $stok, ?int $harga, string $oleh): array
+{
+    $r = ubah_produk($port, function (array &$p) use ($nama, $stok, $harga) {
+        if (!isset($p[$nama])) {
+            return [false, 'Barang tidak ditemukan.'];
+        }
+        if ($stok !== null) {
+            $p[$nama]['stok'] = max(0, $stok);
+        }
+        if ($harga !== null) {
+            $p[$nama]['harga'] = max(0, $harga);
+        }
+        return [true, "Barang \"$nama\" diperbarui."];
+    });
+    if ($r[0]) {
+        catat(DATA_DIR . "/log_$port.json", 'crud', "$oleh mengubah barang \"$nama\"", '-', $oleh);
+    }
+    return $r;
+}
+
+function crud_tambah_stok(int $port, string $nama, int $jumlah, string $oleh): array
+{
+    if ($jumlah <= 0) {
+        return [false, 'Isi jumlah stok yang valid (lebih dari 0).'];
+    }
+    $r = ubah_produk($port, function (array &$p) use ($nama, $jumlah) {
+        if (!isset($p[$nama])) {
+            return [false, 'Barang tidak ditemukan.'];
+        }
+        $p[$nama]['stok'] = (int)$p[$nama]['stok'] + $jumlah;     // dibaca dan ditulis di bawah kunci yang sama
+        return [true, "Stok \"$nama\" ditambah $jumlah (sekarang {$p[$nama]['stok']})."];
+    });
+    if ($r[0]) {
+        catat(DATA_DIR . "/log_$port.json", 'crud', "$oleh menambah stok \"$nama\" +$jumlah", '-', $oleh);
+    }
+    return $r;
+}
+
+function crud_hapus(int $port, string $nama, string $oleh): array
+{
+    $r = ubah_produk($port, function (array &$p) use ($nama) {
+        if (!isset($p[$nama])) {
+            return [false, 'Barang tidak ditemukan.'];
+        }
+        unset($p[$nama]);
+        return [true, "Barang \"$nama\" dihapus."];
+    });
+    if ($r[0]) {
+        catat(DATA_DIR . "/log_$port.json", 'crud', "$oleh menghapus barang \"$nama\"", '-', $oleh);
+    }
+    return $r;
 }
 
 /* =====================================================================
  *  BAGIAN 1: API UNTUK PUSAT  (request JSON -> balasan JSON)
  * ===================================================================== */
+/* =====================================================================
+ *  BAGIAN 0: REST API CRUD  (/api/produk) - butuh login; tulis butuh peran admin
+ * ===================================================================== */
+if ($isRest) {
+    header('Content-Type: application/json; charset=utf-8');
+    $u = user_sekarang();
+    if (!$u) {
+        reply(401, ['error' => 'Belum login. Masuk dulu di ' . url_login()]);
+    }
+    $metode = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+    $nama   = rawurldecode((string)substr((string)$path, strlen('/api/produk/')));
+    $nama   = ($path === '/api/produk') ? '' : $nama;
+    $body   = json_decode((string)file_get_contents('php://input'), true);
+    $body   = is_array($body) ? $body : [];
+    $oleh   = $u['username'];
+
+    if ($metode === 'GET') {
+        $produk = load_produk($port);
+        if ($nama === '') {
+            reply(200, ['cabang' => $me['name'], 'jumlah' => count($produk), 'produk' => $produk]);
+        }
+        isset($produk[$nama]) ? reply(200, ['nama' => $nama] + $produk[$nama]) : reply(404, ['error' => 'Barang tidak ditemukan']);
+    }
+    if ($u['role'] !== 'admin') {
+        reply(403, ['error' => 'Hanya admin yang boleh mengubah data']);
+    }
+    $hasilJson = function (array $r, int $okCode) {
+        reply($r[0] ? $okCode : (strpos($r[1], 'tidak ditemukan') !== false ? 404 : 400), ($r[0] ? ['ok' => true] : ['error' => $r[1]]) + ['pesan' => $r[1]]);
+    };
+    if ($metode === 'POST' && $nama === '') {
+        $hasilJson(crud_tambah($port, (string)($body['nama'] ?? ''), (int)($body['stok'] ?? 0), (int)($body['harga'] ?? 0), $oleh), 201);
+    }
+    if ($metode === 'PUT' && $nama !== '') {
+        if (isset($body['tambah_stok'])) {
+            $hasilJson(crud_tambah_stok($port, $nama, (int)$body['tambah_stok'], $oleh), 200);
+        }
+        $hasilJson(crud_simpan($port, $nama, isset($body['stok']) ? (int)$body['stok'] : null, isset($body['harga']) ? (int)$body['harga'] : null, $oleh), 200);
+    }
+    if ($metode === 'DELETE' && $nama !== '') {
+        $hasilJson(crud_hapus($port, $nama, $oleh), 200);
+    }
+    reply(405, ['error' => 'Metode/alamat tidak didukung. Pakai GET|POST /api/produk, PUT|DELETE /api/produk/{nama}']);
+}
+
 if ($isApi) {
+    /* API antar-node: wajib membawa kunci rahasia dari Pusat */
+    if (!hash_equals(api_token(), (string)($_SERVER['HTTP_X_API_TOKEN'] ?? ''))) {
+        reply(401, ['error' => 'Token API tidak valid']);
+    }
     $input = json_decode(file_get_contents('php://input'), true);
     if (!is_array($input)) {
         $input = [];
@@ -244,59 +380,35 @@ function balik(string $pesan): void
     exit;
 }
 
+/* halaman web: wajib login (sesi dari Pusat berlaku di semua port) */
+$user    = wajib_login("http://" . HOST . ":$port" . ($_SERVER['REQUEST_URI'] ?? '/'));
+$isAdmin = $user['role'] === 'admin';
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-    $aksi   = (string)($_POST['aksi'] ?? '');
-    $produk = load_produk($port);
+    csrf_cek();
+    if (!$isAdmin) {
+        balik('Hanya admin yang boleh mengubah data. Anda login sebagai user biasa.');
+    }
+    $aksi  = (string)($_POST['aksi'] ?? '');
+    $nama  = (string)($_POST['nama'] ?? '');
+    $oleh  = $user['username'];
 
     switch ($aksi) {
         case 'tambah':                         // CREATE
-            $nama  = trim((string)($_POST['nama'] ?? ''));
-            $stok  = max(0, (int)($_POST['stok'] ?? 0));
-            $harga = max(0, (int)($_POST['harga'] ?? 0));
-            if ($nama === '') {
-                balik('Nama barang wajib diisi.');
-            }
-            if (strlen($nama) > 40) {
-                balik('Nama barang maksimal 40 karakter.');
-            }
-            if (isset($produk[$nama])) {
-                balik("Barang \"$nama\" sudah ada. Gunakan Simpan / Tambah stok.");
-            }
-            $produk[$nama] = ['stok' => $stok, 'harga' => $harga];
-            save_produk($port, $produk);
-            balik("Barang \"$nama\" ditambahkan.");
+            balik(crud_tambah($port, $nama, (int)($_POST['stok'] ?? 0), (int)($_POST['harga'] ?? 0), $oleh)[1]);
 
         case 'simpan':                         // UPDATE (stok & harga)
-            $nama = (string)($_POST['nama'] ?? '');
-            if (isset($produk[$nama])) {
-                $produk[$nama]['stok']  = max(0, (int)($_POST['stok'] ?? 0));
-                $produk[$nama]['harga'] = max(0, (int)($_POST['harga'] ?? 0));
-                save_produk($port, $produk);
-                balik("Barang \"$nama\" diperbarui.");
-            }
-            balik('Barang tidak ditemukan.');
+            balik(crud_simpan($port, $nama, (int)($_POST['stok'] ?? 0), (int)($_POST['harga'] ?? 0), $oleh)[1]);
 
         case 'tambah_stok':                    // UPDATE (tambah stok)
-            $nama   = (string)($_POST['nama'] ?? '');
-            $jumlah = (int)($_POST['jumlah'] ?? 0);
-            if (isset($produk[$nama]) && $jumlah > 0) {
-                $produk[$nama]['stok'] = (int)$produk[$nama]['stok'] + $jumlah;
-                save_produk($port, $produk);
-                balik("Stok \"$nama\" ditambah $jumlah (sekarang {$produk[$nama]['stok']}).");
-            }
-            balik('Isi jumlah stok yang valid (lebih dari 0).');
+            balik(crud_tambah_stok($port, $nama, (int)($_POST['jumlah'] ?? 0), $oleh)[1]);
 
         case 'hapus':                          // DELETE
-            $nama = (string)($_POST['nama'] ?? '');
-            if (isset($produk[$nama])) {
-                unset($produk[$nama]);
-                save_produk($port, $produk);
-                balik("Barang \"$nama\" dihapus.");
-            }
-            balik('Barang tidak ditemukan.');
+            balik(crud_hapus($port, $nama, $oleh)[1]);
 
         case 'toggle_self':                    // cabang mematikan / menyalakan dirinya sendiri
             file_put_contents($statusFile, $isDown ? 'up' : 'down');
+            catat($logFile, 'crud', "$oleh " . ($isDown ? 'menyalakan' : 'mematikan') . ' cabang ini', '-', $oleh);
             balik($isDown ? 'Cabang dinyalakan.' : 'Cabang dimatikan. Pusat tidak bisa menghubungi cabang ini.');
 
         case 'hapus_log':
@@ -325,6 +437,7 @@ foreach ($produk as $p) {
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<?php bar_user($user); ?>
 <input type="checkbox" id="tema" class="tema-cb" aria-label="Ganti tema terang/gelap"><label for="tema" class="tema-btn" title="Ganti tema terang / gelap">&#127763; Tema</label>
 <div class="bg-blob b1"></div><div class="bg-blob b2"></div><div class="bg-blob b3"></div>
 
@@ -345,6 +458,9 @@ foreach ($produk as $p) {
     <?php if ($msg !== ''): ?>
         <div class="flash"><?= h($msg) ?></div>
     <?php endif; ?>
+    <?php if (!$isAdmin): ?>
+        <div class="flash err">Anda login sebagai <b>user</b>: hanya bisa melihat. Perubahan data khusus admin.</div>
+    <?php endif; ?>
 
     <!-- ============ STATUS CABANG (bisa dimatikan sendiri) ============ -->
     <div class="banner <?= $isDown ? 'down' : 'up' ?>">
@@ -356,7 +472,7 @@ foreach ($produk as $p) {
                     : 'Pusat bisa menghubungi cabang ini.' ?>
             </small>
         </div>
-        <form method="post" action="/">
+        <form method="post" action="/"><?= csrf_field() ?>
             <input type="hidden" name="aksi" value="toggle_self">
             <button class="btn <?= $isDown ? '' : 'btn-danger' ?>" type="submit"><?= $isDown ? '⏻ Nyalakan cabang' : '⏻ Matikan cabang' ?></button>
         </form>
@@ -366,7 +482,7 @@ foreach ($produk as $p) {
     <main class="card">
         <h2>📦 Barang &amp; Stok</h2>
 
-        <form method="post" action="/" class="add">
+        <form method="post" action="/" class="add"><?= csrf_field() ?>
             <input type="hidden" name="aksi" value="tambah">
             <input type="text" name="nama" placeholder="Nama barang baru" maxlength="40" required>
             <input type="number" name="stok" placeholder="Stok" min="0" value="0">
@@ -385,7 +501,7 @@ foreach ($produk as $p) {
                     <td><b><?= h($nama) ?></b><br><small class="muted"><?= h(rp($p['harga'])) ?></small>
                         <div class="meter <?= (int)$p['stok'] <= 10 ? 'low' : '' ?>" style="--c:<?= h($me['color']) ?>" title="Stok relatif terhadap barang terbanyak"><i style="width:<?= max(3, (int)round((int)$p['stok'] / $maxStok * 100)) ?>%"></i></div></td>
                     <td>
-                        <form method="post" action="/">
+                        <form method="post" action="/"><?= csrf_field() ?>
                             <input type="hidden" name="aksi" value="simpan">
                             <input type="hidden" name="nama" value="<?= h($nama) ?>">
                             <input type="number" name="stok" min="0" value="<?= (int)$p['stok'] ?>" title="Stok">
@@ -395,7 +511,7 @@ foreach ($produk as $p) {
                         <?php if ((int)$p['stok'] <= 10): ?><span class="low"> ⚠ stok menipis</span><?php endif; ?>
                     </td>
                     <td>
-                        <form method="post" action="/">
+                        <form method="post" action="/"><?= csrf_field() ?>
                             <input type="hidden" name="aksi" value="tambah_stok">
                             <input type="hidden" name="nama" value="<?= h($nama) ?>">
                             <input type="number" name="jumlah" min="1" placeholder="+ jumlah">
@@ -403,7 +519,7 @@ foreach ($produk as $p) {
                         </form>
                     </td>
                     <td>
-                        <form method="post" action="/">
+                        <form method="post" action="/"><?= csrf_field() ?>
                             <input type="hidden" name="aksi" value="hapus">
                             <input type="hidden" name="nama" value="<?= h($nama) ?>">
                             <button class="btn-mini" type="submit">🗑️ Hapus</button>
@@ -420,7 +536,7 @@ foreach ($produk as $p) {
         <h2>📥 Aktivitas dari Pusat</h2>
         <p class="muted">Yang benar-benar diterima cabang ini: pertanyaan stok (Send/Recv), potongan data (Scatter), dan pengumuman (Broadcast). <a href="/">Muat ulang</a></p>
         <?php if ($log): ?>
-            <form method="post" action="/" class="form">
+            <form method="post" action="/" class="form"><?= csrf_field() ?>
                 <input type="hidden" name="aksi" value="hapus_log">
                 <button class="btn ghost" type="submit">🗑️ Bersihkan riwayat</button>
             </form>

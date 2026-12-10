@@ -82,11 +82,11 @@ code { background: rgba(255,255,255,.1); padding: 1px 6px; border-radius: 6px; f
 .form { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; margin-bottom: 8px; }
 .form label { display: flex; flex-direction: column; gap: 6px; font-size: .82rem; color: var(--muted); flex: 1 1 200px; }
 .form .wide { flex: 1 1 100%; }
-input[type=text], input[type=number], select, textarea {
+input[type=text], input[type=password], input[type=number], select, textarea {
     width: 100%; background: rgba(0,0,0,.3); color: var(--text); border: 1px solid var(--card-b);
     border-radius: 12px; padding: 11px 13px; font: inherit; font-size: .95rem; outline: none; transition: border .2s, box-shadow .2s;
 }
-input[type=text]:focus, input[type=number]:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(124,140,255,.25); }
+input[type=text]:focus, input[type=password]:focus, input[type=number]:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(124,140,255,.25); }
 select option { background: #151b34; }
 textarea { resize: vertical; }
 
@@ -424,8 +424,8 @@ a:hover { color: #fff; }
 /* form */
 .form label { font-weight: 600; letter-spacing: .01em; }
 .form-hint { margin: 12px 2px 16px; color: var(--muted); font-size: .86rem; }
-input[type=text], input[type=number], select, textarea { background: rgba(4,7,20,.55); border-radius: 14px; padding: 12px 14px; }
-input[type=text]:hover, input[type=number]:hover, select:hover, textarea:hover { border-color: rgba(255,255,255,.2); }
+input[type=text], input[type=password], input[type=number], select, textarea { background: rgba(4,7,20,.55); border-radius: 14px; padding: 12px 14px; }
+input[type=text]:hover, input[type=password]:hover, input[type=number]:hover, select:hover, textarea:hover { border-color: rgba(255,255,255,.2); }
 select { appearance: none; -webkit-appearance: none; padding-right: 40px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2398a2c3' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
 ::placeholder { color: #66709a; }
 .btn { border-radius: 14px; padding: 13px 26px; background: linear-gradient(135deg, #6366f1, #3b82f6 55%, #06b6d4); letter-spacing: .01em; }
@@ -478,7 +478,7 @@ details.sx-code[open] summary { margin-bottom: 12px; }
 .tbl form { display: inline-flex; gap: 6px; align-items: center; margin: 0; flex-wrap: wrap; }
 .tbl input[type=number], .add input { width: 110px; padding: 8px 10px; border-radius: 10px; }
 .add { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; padding: 14px; border-radius: 16px; background: rgba(6,10,26,.45); border: 1px dashed rgba(255,255,255,.18); }
-.add input[type=text] { width: 220px; }
+.add input[type=text], input[type=password] { width: 220px; }
 .flash { margin: 0 0 16px; padding: 12px 16px; border-radius: 14px; background: rgba(52,211,153,.12); border: 1px solid rgba(52,211,153,.4); color: #bbf7d0; animation: fadeUp .35s ease both; }
 .banner { padding: 14px 18px; border-radius: 18px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .banner.up { background: rgba(52,211,153,.12); border: 1px solid rgba(52,211,153,.4); }
@@ -490,7 +490,7 @@ details.sx-code[open] summary { margin-bottom: 12px; }
     .tabs { position: static; }
     .wrap { padding-top: 22px; }
     .card { padding: 20px; }
-    .add input[type=text] { width: 100%; }
+    .add input[type=text], input[type=password] { width: 100%; }
 }
 
 /* lebarkan kolom cabang supaya subtotal tidak menimpa tulisan rank/port */
@@ -730,8 +730,8 @@ html:not(:has(#tema:checked)) .tag { color: #4f46e5; }
 html:not(:has(#tema:checked)) .tag.toko { color: #047857; }
 html:not(:has(#tema:checked)) .form label { color: #5d6788; }
 html:not(:has(#tema:checked)) .form label:focus-within { color: #3730a3; }
-html:not(:has(#tema:checked)) input[type=text], html:not(:has(#tema:checked)) input[type=number], html:not(:has(#tema:checked)) select, html:not(:has(#tema:checked)) textarea { background: #fff; color: var(--text); border-color: rgba(30,36,64,.18); }
-html:not(:has(#tema:checked)) input[type=text]:hover, html:not(:has(#tema:checked)) input[type=number]:hover, html:not(:has(#tema:checked)) select:hover, html:not(:has(#tema:checked)) textarea:hover { border-color: rgba(79,70,229,.4); }
+html:not(:has(#tema:checked)) input[type=text], input[type=password], html:not(:has(#tema:checked)) input[type=number], html:not(:has(#tema:checked)) select, html:not(:has(#tema:checked)) textarea { background: #fff; color: var(--text); border-color: rgba(30,36,64,.18); }
+html:not(:has(#tema:checked)) input[type=text]:hover, input[type=password]:hover, html:not(:has(#tema:checked)) input[type=number]:hover, html:not(:has(#tema:checked)) select:hover, html:not(:has(#tema:checked)) textarea:hover { border-color: rgba(79,70,229,.4); }
 html:not(:has(#tema:checked)) select option { background: #fff; color: var(--text); }
 html:not(:has(#tema:checked)) ::placeholder { color: #98a0bf; }
 html:not(:has(#tema:checked)) .btn.ghost, html:not(:has(#tema:checked)) .btn.ghost:hover { color: #3a4268; }
@@ -818,8 +818,8 @@ html:has(#tema:checked) .tag { color: #4f46e5; }
 html:has(#tema:checked) .tag.toko { color: #047857; }
 html:has(#tema:checked) .form label { color: #5d6788; }
 html:has(#tema:checked) .form label:focus-within { color: #3730a3; }
-html:has(#tema:checked) input[type=text], html:has(#tema:checked) input[type=number], html:has(#tema:checked) select, html:has(#tema:checked) textarea { background: #fff; color: var(--text); border-color: rgba(30,36,64,.18); }
-html:has(#tema:checked) input[type=text]:hover, html:has(#tema:checked) input[type=number]:hover, html:has(#tema:checked) select:hover, html:has(#tema:checked) textarea:hover { border-color: rgba(79,70,229,.4); }
+html:has(#tema:checked) input[type=text], input[type=password], html:has(#tema:checked) input[type=number], html:has(#tema:checked) select, html:has(#tema:checked) textarea { background: #fff; color: var(--text); border-color: rgba(30,36,64,.18); }
+html:has(#tema:checked) input[type=text]:hover, input[type=password]:hover, html:has(#tema:checked) input[type=number]:hover, html:has(#tema:checked) select:hover, html:has(#tema:checked) textarea:hover { border-color: rgba(79,70,229,.4); }
 html:has(#tema:checked) select option { background: #fff; color: var(--text); }
 html:has(#tema:checked) ::placeholder { color: #98a0bf; }
 html:has(#tema:checked) .btn.ghost, html:has(#tema:checked) .btn.ghost:hover { color: #3a4268; }
@@ -895,3 +895,8 @@ html:has(#tema:checked) .tema-btn { background: rgba(255,255,255,.92); color: #1
 @media (max-width: 760px) {
     .tema-btn { right: 10px; bottom: 10px; padding: 9px 13px; }
 }
+
+/* ===== halaman login / register ===== */
+.auth-box { max-width: 460px; margin: 8vh auto 0; }
+.auth-box .form label { flex: 1 1 100%; }
+.auth-box p.alt { margin-top: 14px; }

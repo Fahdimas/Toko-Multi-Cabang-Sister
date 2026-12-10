@@ -2,6 +2,8 @@
 require __DIR__ . '/../config.php';
 require __DIR__ . '/coordinator.php';
 require __DIR__ . '/viz.php';
+require __DIR__ . '/../auth.php';
+$user = wajib_login($_SERVER['REQUEST_URI'] ?? '');
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -12,6 +14,7 @@ require __DIR__ . '/viz.php';
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<?php bar_user($user); ?>
 <input type="checkbox" id="tema" class="tema-cb" aria-label="Ganti tema terang/gelap"><label for="tema" class="tema-btn" title="Ganti tema terang / gelap">&#127763; Tema</label>
 <div class="bg-blob b1"></div><div class="bg-blob b2"></div><div class="bg-blob b3"></div>
 
@@ -63,7 +66,7 @@ require __DIR__ . '/viz.php';
         ], $contohSR, ['split' => '❓', 'total' => '87 pcs'],
         ['#a5b4fc' => 'paket = pertanyaan (Send, Pusat ➜ 1 cabang)', '#38bdf8' => 'paket warna = jawaban (Recv, cabang ➜ Pusat)', 'berulang tiap 10 detik · arahkan kursor ke animasi untuk menjeda']); ?>
         <p class="form-hint">Contoh di atas: Pusat bertanya ke satu cabang saja. Cabang lain tidak dihubungi (itu bedanya dengan Broadcast).</p>
-        <form method="post" action="proses.php" class="form">
+        <form method="post" action="proses.php" class="form"><?= csrf_field() ?>
             <input type="hidden" name="aksi" value="sendrecv">
             <label>Cabang tujuan
                 <select name="port">
@@ -92,7 +95,7 @@ require __DIR__ . '/viz.php';
         </div>
         <?php sx_viz(contoh_scatter()); ?>
         <p class="form-hint">Contoh di atas: 8 transaksi dibagi ke <?= count(NODES) ?> cabang. Tiap angka = nilai 1 transaksi (ribu Rupiah, 120 = Rp 120.000).</p>
-        <form method="post" action="proses.php" class="form">
+        <form method="post" action="proses.php" class="form"><?= csrf_field() ?>
             <input type="hidden" name="aksi" value="scatter">
             <label class="wide">Nilai transaksi hari ini (ribu Rupiah, pisahkan koma)
                 <textarea name="numbers" rows="2">120, 340, 90, 410, 275, 180, 60, 520</textarea>
@@ -125,7 +128,7 @@ require __DIR__ . '/viz.php';
         ], $contohBC, ['split' => '📢', 'total' => 'ACK ' . count(NODES) . '/' . count(NODES)],
         ['#a5b4fc' => 'paket 📢 = pesan yang sama untuk semua (Broadcast)', '#34d399' => 'paket ACK = tanda terima (cabang ➜ Pusat)', 'berulang tiap 10 detik · arahkan kursor ke animasi untuk menjeda']); ?>
         <p class="form-hint">Beda dengan Scatter: di sini semua cabang menerima isi pesan yang <b>identik</b>, bukan potongan yang berbeda.</p>
-        <form method="post" action="proses.php" class="form">
+        <form method="post" action="proses.php" class="form"><?= csrf_field() ?>
             <input type="hidden" name="aksi" value="broadcast">
             <label class="wide">Isi pengumuman
                 <input type="text" name="text" value="Toko tutup lebih awal jam 18.00 hari ini" maxlength="120">

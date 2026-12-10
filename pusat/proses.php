@@ -7,13 +7,20 @@
  */
 require __DIR__ . '/../config.php';
 
-if (!function_exists('curl_init')) {
-    die('<h2>Ekstensi cURL belum aktif.</h2><p>Aktifkan <code>extension=curl</code> di php.ini lalu jalankan ulang.</p>');
-}
+require __DIR__ . '/../auth.php';
 require __DIR__ . '/coordinator.php';
 require __DIR__ . '/viz.php';
 
 $aksi = $_POST['aksi'] ?? $_GET['aksi'] ?? '';
+
+/* ---------- wajib login + CSRF + pembatasan peran ---------- */
+$user = wajib_login($_SERVER['REQUEST_URI'] ?? '');
+csrf_cek();
+$aksiAdmin = ['toggle', 'tambah_cabang', 'nyalakan_server', 'hapus_cabang', 'clear_log'];
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($aksi, $aksiAdmin, true) && $user['role'] !== 'admin') {
+    header('Location: proses.php?aksi=' . ($aksi === 'clear_log' ? 'log' : 'status') . '&tipe=err&msg=' . urlencode('Hanya admin yang boleh melakukan aksi ini.'));
+    exit;
+}
 
 /* ---------- aksi yang langsung redirect ---------- */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $aksi === 'toggle') {
@@ -74,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $result = demo_scatter((string)($_POST['numbers'] ?? ''), (int)($_POST['acak'] ?? 0));
             break;
         case 'broadcast':
-            $result = demo_broadcast(trim((string)($_POST['text'] ?? '')) ?: 'Halo semua cabang!');
+            $result = demo_broadcast(trim((string)($_POST['text'] ?? '')) ?: 'Halo semua cabang!', $user['username']);
             break;
     }
 }
@@ -288,6 +295,7 @@ function render_scatter(array $result): void
     <?php endif; ?>
 </head>
 <body class="<?= $aksi === 'log' ? 'live-page' : '' ?>">
+<?php bar_user($user); ?>
 <input type="checkbox" id="tema" class="tema-cb" aria-label="Ganti tema terang/gelap"><label for="tema" class="tema-btn" title="Ganti tema terang / gelap">&#127763; Tema</label>
 <div class="bg-blob b1"></div><div class="bg-blob b2"></div><div class="bg-blob b3"></div>
 
@@ -370,7 +378,7 @@ function render_scatter(array $result): void
                         <div class="hint"><a href="<?= h(node_url($p)) ?>" target="_blank">Buka halaman cabang ↗</a></div>
                     <?php endif; ?>
                     <?php if ($st !== 'offline'): ?>
-                        <form method="post" action="proses.php">
+                        <form method="post" action="proses.php"><?= csrf_field() ?>
                             <input type="hidden" name="aksi" value="toggle">
                             <input type="hidden" name="port" value="<?= $p ?>">
                             <input type="hidden" name="state" value="<?= h($st) ?>">
@@ -378,14 +386,14 @@ function render_scatter(array $result): void
                         </form>
                     <?php else: ?>
                         <div class="hint">Server node tidak jalan. Klik tombol di bawah, atau jalankan manual: <code><?= h(perintah_node($p)) ?></code></div>
-                        <form method="post" action="proses.php">
+                        <form method="post" action="proses.php"><?= csrf_field() ?>
                             <input type="hidden" name="aksi" value="nyalakan_server">
                             <input type="hidden" name="port" value="<?= $p ?>">
                             <button class="btn-mini" type="submit">&#9654; Jalankan server</button>
                         </form>
                     <?php endif; ?>
                     <?php if ($p > 8004): ?>
-                        <form method="post" action="proses.php">
+                        <form method="post" action="proses.php"><?= csrf_field() ?>
                             <input type="hidden" name="aksi" value="hapus_cabang">
                             <input type="hidden" name="port" value="<?= $p ?>">
                             <button class="btn-mini btn-del" type="submit">&#128465;&#65039; Hapus cabang</button>
@@ -399,7 +407,7 @@ function render_scatter(array $result): void
             <h3>&#10133; Tambah cabang baru</h3>
             <p class="muted">Cabang baru langsung dibuatkan servernya (<code>node.php</code> di port berikutnya), lalu otomatis ikut di Send/Recv, Scatter, Broadcast, dan Log.
                 Maksimal <?= MAKS_CABANG ?> cabang (sekarang <?= count(NODES) ?>).</p>
-            <form method="post" action="proses.php" class="form">
+            <form method="post" action="proses.php" class="form"><?= csrf_field() ?>
                 <input type="hidden" name="aksi" value="tambah_cabang">
                 <label>Nama kota
                     <input type="text" name="nama" placeholder="contoh: Madiun" maxlength="23" required>
@@ -421,7 +429,7 @@ function render_scatter(array $result): void
 
 <?php /* ===================== LOG ===================== */ elseif ($aksi === 'log'): $logs = fetch_logs(); ?>
         <div class="live"><span class="live-dot"></span><b>LIVE</b><span>Pesan yang benar-benar diterima tiap cabang. Halaman memuat ulang otomatis tiap 3 detik.</span><i class="live-bar"></i></div>
-        <form method="post" action="proses.php" class="form">
+        <form method="post" action="proses.php" class="form"><?= csrf_field() ?>
             <input type="hidden" name="aksi" value="clear_log">
             <button class="btn ghost" type="submit">🗑️ Bersihkan semua log</button>
         </form>
